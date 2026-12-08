@@ -10,4 +10,9 @@ public interface CollectionsDao {
 
     public Collection getCollection(String collectionId);
 
+    // Release by location, unlike Collection.isReleased(), which reads the JSON flag.
+    default boolean isInUnreleasedDirectory(String collectionId) {
+        return false;
+    }
+
 }

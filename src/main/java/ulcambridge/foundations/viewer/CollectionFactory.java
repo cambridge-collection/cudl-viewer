@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
+import java.util.stream.Collectors;
 
 
 @Component
@@ -29,6 +30,9 @@ public class CollectionFactory {
     private final Path unreleasedItemJSONDirectory;
     // Read on request threads by getCollectionFromId, republished by init().
     private volatile Set<String> jsonFiles;
+    private volatile Set<String> releasedJsonFiles;
+    private List<String> releasedItemIds = Collections.emptyList();
+    private List<String> releasedCollectionIds = Collections.emptyList();
 
     @Autowired
     public CollectionFactory(CollectionsDao dao,
@@ -43,8 +47,8 @@ public class CollectionFactory {
         // Resolve the unreleased item JSON directory once at startup. Null means no
         // unreleased directory is configured or it is absent. Not gated on
         // showReleaseStatus: an unreleased item keeps its id in the collection, so
-        // its page keeps its breadcrumb and it stays present in the IIIF collection,
-        // the homepage count and sitemap.xml. The flag gates the notice, not the data.
+        // its page keeps its breadcrumb and it stays present in the IIIF collection
+        // and the homepage count. The flag gates the notice, not the data.
         Path unreleasedPath = null;
         if (!unreleasedDataDirectory.isBlank()) {
             Path candidate = Path.of(unreleasedDataDirectory).resolve("json");
@@ -75,11 +79,16 @@ public class CollectionFactory {
         List<Collection> newRootCollections = new ArrayList<>();
         Set<String> newAllItemIds = new HashSet<>();
 
+        List<String> newReleasedCollectionIds = new ArrayList<>();
+
         Set<String> newJsonFiles = jsonFiles;
+        Set<String> newReleasedJsonFiles = releasedJsonFiles;
         if (newJsonFiles == null || resetJSONFiles) {
-            newJsonFiles = getJSONFiles();
+            newReleasedJsonFiles = listJsonFilenames(jsonDirPath);
+            newJsonFiles = getJSONFiles(newReleasedJsonFiles);
         }
         final Set<String> jsonFilesSnapshot = newJsonFiles;
+        final Set<String> releasedJsonFilesSnapshot = newReleasedJsonFiles;
 
         List<String> collectionIds = collectionsDao.getCollectionIds();
         for (String collectionId : collectionIds) {
@@ -89,7 +98,18 @@ public class CollectionFactory {
 
             newCollections.put(collectionId, collection);
             newAllItemIds.addAll(collection.getItemIds());
+            if (!collectionsDao.isInUnreleasedDirectory(collectionId)) {
+                newReleasedCollectionIds.add(collectionId);
+            }
         }
+        Collections.sort(newReleasedCollectionIds);
+
+        // Released means the JSON is in the main directory rather than the unreleased
+        // one. Sorted so each sitemap chunk keeps the same items between refreshes.
+        List<String> newReleasedItemIds = newAllItemIds.stream()
+            .filter(itemid -> releasedJsonFilesSnapshot.contains(itemid + ".json"))
+            .sorted()
+            .collect(Collectors.toUnmodifiableList());
 
         // Setup the list of root collections used on the homescreen.
         for (Collection c : newCollections.values()) {
@@ -106,9 +126,12 @@ public class CollectionFactory {
 
         // Atomically publish the new snapshots.
         jsonFiles = newJsonFiles;
+        releasedJsonFiles = newReleasedJsonFiles;
         collections = newCollections;
         rootCollections = newRootCollections;
         allItemIds = Collections.unmodifiableSet(newAllItemIds);
+        releasedItemIds = newReleasedItemIds;
+        releasedCollectionIds = Collections.unmodifiableList(newReleasedCollectionIds);
 
     }
 
@@ -209,12 +232,20 @@ public class CollectionFactory {
         return allItemIds;
     }
 
+    public List<String> getReleasedItemIds() {
+        return releasedItemIds;
+    }
+
+    public List<String> getReleasedCollectionIds() {
+        return releasedCollectionIds;
+    }
+
     /**
      * Careful with this, it can be expensive to build a list of all items on disk.
      * @return
      */
-    private Set<String> getJSONFiles() {
-        Set<String> names = listJsonFilenames(jsonDirPath);
+    private Set<String> getJSONFiles(Set<String> mainDirNames) {
+        Set<String> names = new HashSet<>(mainDirNames);
         if (unreleasedItemJSONDirectory != null && Files.isDirectory(unreleasedItemJSONDirectory)) {
             names.addAll(listJsonFilenames(unreleasedItemJSONDirectory));
         }

@@ -62,7 +62,7 @@ public class CollectionFactoryTest {
     /**
      * The unreleased listing is merged whatever showReleaseStatus says, so an
      * unreleased item keeps its id in the collection and hence its breadcrumb, its place
-     * in the IIIF collection, and its entry in the homepage count and sitemap.xml.
+     * in the IIIF collection, and its entry in the homepage count.
      */
     @Test
     public void retainsItemsPresentOnlyInUnreleasedDir() throws IOException {
@@ -75,6 +75,43 @@ public class CollectionFactoryTest {
 
         assertThat(factory.getCollectionFromId("test-collection").getItemIds())
             .containsExactly("main-item", "unreleased-item");
+    }
+
+    @Test
+    public void releasedItemIdsAreSortedAndExcludeItemsOnlyInUnreleasedDir() throws IOException {
+        Files.createFile(mainJsonDir.resolve("b-item.json"));
+        Files.createFile(mainJsonDir.resolve("a-item.json"));
+        Files.createFile(unreleasedJsonDir.resolve("unreleased-item.json"));
+
+        CollectionFactory factory = new CollectionFactory(
+            daoWithItems("b-item", "unreleased-item", "a-item"), "true", mainJsonDir,
+            workDir.resolve("unreleased").toString());
+
+        assertThat(factory.getReleasedItemIds()).containsExactly("a-item", "b-item").inOrder();
+    }
+
+    @Test
+    public void releasedCollectionIdsExcludeCollectionsFromUnreleasedDir() {
+        CollectionsDao dao = new CollectionsDao() {
+            @Override
+            public List<String> getCollectionIds() {
+                return List.of("released", "unreleased");
+            }
+
+            @Override
+            public Collection getCollection(String id) {
+                return new Collection(id, id, new ArrayList<>(), "", "", "virtual", null, "");
+            }
+
+            @Override
+            public boolean isInUnreleasedDirectory(String id) {
+                return "unreleased".equals(id);
+            }
+        };
+
+        CollectionFactory factory = new CollectionFactory(dao, "true", mainJsonDir, "");
+
+        assertThat(factory.getReleasedCollectionIds()).containsExactly("released");
     }
 
     /** Only an unconfigured unreleased directory drops those items now. */
