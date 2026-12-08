@@ -68,21 +68,15 @@ public class SitemapTest {
     }
 
     @Test
-    public void robotsDisallowsSearchAndAssetsAndPointsAtSitemap() throws IOException {
+    public void robotsDisallowsSearchAndDuplicateViewsAndPointsAtSitemap() throws IOException {
         MockHttpServletResponse response = new MockHttpServletResponse();
         controller(new MockCollectionsDao()).handleRobots(response);
 
         assertThat(response.getContentAsString()).isEqualTo(String.join("\n",
             "User-agent: *",
             "Disallow: /search",
-            "Disallow: /ui/",
-            "Disallow: /img/",
-            "Disallow: /images/",
-            "Disallow: /themeui/",
-            "Disallow: /mirador-ui/",
-            "Disallow: /document-views/",
-            "Disallow: /models/",
             "Disallow: /embed/",
+            "Disallow: /mirador/",
             "",
             "Sitemap: https://cudl.example.com/sitemap.xml",
             ""));

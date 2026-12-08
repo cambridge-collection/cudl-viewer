@@ -57,8 +57,7 @@ public class SiteViewController {
         "/collections/");
     // Prefix matches, so /search also covers /search/JSON, /search/JSONAdvanced etc.
     private static final List<String> ROBOTS_DISALLOWED_PATHS = List.of(
-        "/search", "/ui/", "/img/", "/images/", "/themeui/", "/mirador-ui/", "/document-views/",
-        "/models/", "/embed/");
+        "/search", "/embed/", "/mirador/");
 
     @Autowired
     public SiteViewController(CollectionFactory collectionFactory,
