@@ -19,7 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Set;
@@ -34,7 +33,6 @@ public class CollectionsJSONDao implements CollectionsDao {
     private UI uiTheme;
     private final String cachingEnabled;
     private final Path unreleasedCollectionsDir;
-    private volatile Set<String> unreleasedDirectoryCollectionIds = Set.of();
 
     public CollectionsJSONDao(@Qualifier("datasetFile") File datasetFile,
                               @Value("${dataUIFile}") String uiFilepath,
@@ -82,7 +80,6 @@ public class CollectionsJSONDao implements CollectionsDao {
         // already loaded above. This is not gated on showReleaseStatus: the flag
         // governs whether the badge and notice render, not whether the collection
         // loads, so an unreleased collection page stays reachable either way.
-        Set<String> unreleasedIds = new HashSet<>();
         if (unreleasedCollectionsDir != null) {
             log.debug("scanning unreleased collections dir: {}", unreleasedCollectionsDir);
             File[] files = unreleasedCollectionsDir.toFile()
@@ -98,7 +95,6 @@ public class CollectionsJSONDao implements CollectionsDao {
                         // Skip if this collection id was already loaded from the main dataset.
                         if (c != null && !loadedIds.contains(c.getId())) {
                             collections.put(c.getId(), c);
-                            unreleasedIds.add(c.getId());
                             log.debug("added unreleased collection: id={} type={}", c.getId(), c.getType());
                         } else if (c != null) {
                             log.debug("skipping unreleased collection (already loaded): {}", c.getId());
@@ -109,7 +105,6 @@ public class CollectionsJSONDao implements CollectionsDao {
                 }
             }
         }
-        this.unreleasedDirectoryCollectionIds = unreleasedIds;
 
         return setupParentAndSubCollections(collections, subCollections);
     }
@@ -220,10 +215,5 @@ public class CollectionsJSONDao implements CollectionsDao {
     @Override
     public Collection getCollection(final String collectionId) {
         return collections.get(collectionId);
-    }
-
-    @Override
-    public boolean isInUnreleasedDirectory(final String collectionId) {
-        return unreleasedDirectoryCollectionIds.contains(collectionId);
     }
 }

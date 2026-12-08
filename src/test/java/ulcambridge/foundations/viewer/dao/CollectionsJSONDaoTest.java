@@ -115,23 +115,6 @@ public class CollectionsJSONDaoTest {
 
         assertThat(dao.getCollectionIds()).containsExactly("shared");
         assertThat(dao.getCollection("shared").getTitle()).isEqualTo("Main Title");
-        assertThat(dao.isInUnreleasedDirectory("shared")).isFalse();
-    }
-
-    @Test
-    public void reportsOnlyCollectionsLoadedFromTheUnreleasedDirectory() throws IOException {
-        Path uiFile = writeUiFile(tempDir);
-        writeCollection(tempDir, "main-collection", "Main Title");
-        File datasetFile = writeDataset(tempDir, "main-collection");
-
-        Path unreleasedDir = writeUnreleasedCollection(
-            tempDir, "unreleased-collection", "Unreleased Title", "");
-
-        CollectionsJSONDao dao = new CollectionsJSONDao(
-            datasetFile, uiFile.toString(), "true", unreleasedDir);
-
-        assertThat(dao.isInUnreleasedDirectory("main-collection")).isFalse();
-        assertThat(dao.isInUnreleasedDirectory("unreleased-collection")).isTrue();
     }
 
     /** The shape of the five real files in {@code cudl-data-releases/collections/}. */

@@ -78,7 +78,7 @@ public class CollectionFactoryTest {
     }
 
     @Test
-    public void releasedItemIdsAreSortedAndExcludeItemsOnlyInUnreleasedDir() throws IOException {
+    public void sitemapItemIdsAreSortedAndOnlyFromTheJsonDir() throws IOException {
         Files.createFile(mainJsonDir.resolve("b-item.json"));
         Files.createFile(mainJsonDir.resolve("a-item.json"));
         Files.createFile(unreleasedJsonDir.resolve("unreleased-item.json"));
@@ -87,31 +87,29 @@ public class CollectionFactoryTest {
             daoWithItems("b-item", "unreleased-item", "a-item"), "true", mainJsonDir,
             workDir.resolve("unreleased").toString());
 
-        assertThat(factory.getReleasedItemIds()).containsExactly("a-item", "b-item").inOrder();
+        assertThat(factory.getSitemapItemIds()).containsExactly("a-item", "b-item").inOrder();
     }
 
     @Test
-    public void releasedCollectionIdsExcludeCollectionsFromUnreleasedDir() {
+    public void sitemapCollectionIdsAreOnlyThoseInTheCollectionsDir() throws IOException {
+        Files.createDirectories(workDir.resolve("collections"));
+        Files.createFile(workDir.resolve("collections").resolve("listed.collection.json"));
+
         CollectionsDao dao = new CollectionsDao() {
             @Override
             public List<String> getCollectionIds() {
-                return List.of("released", "unreleased");
+                return List.of("listed", "elsewhere");
             }
 
             @Override
             public Collection getCollection(String id) {
                 return new Collection(id, id, new ArrayList<>(), "", "", "virtual", null, "");
             }
-
-            @Override
-            public boolean isInUnreleasedDirectory(String id) {
-                return "unreleased".equals(id);
-            }
         };
 
         CollectionFactory factory = new CollectionFactory(dao, "true", mainJsonDir, "");
 
-        assertThat(factory.getReleasedCollectionIds()).containsExactly("released");
+        assertThat(factory.getSitemapCollectionIds()).containsExactly("listed");
     }
 
     /** Only an unconfigured unreleased directory drops those items now. */

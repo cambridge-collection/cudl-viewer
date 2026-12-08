@@ -2,6 +2,7 @@ package ulcambridge.foundations.viewer;
 
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
@@ -63,7 +64,7 @@ public class SiteViewController {
     public SiteViewController(CollectionFactory collectionFactory,
                               @Value("${cudl-viewer-content.html.path}") String contentHtmlPath,
                               RefreshCache cacheRefresher,
-                              URI rootUrl) {
+                              @Qualifier("rootUrl") URI rootUrl) {
         Assert.notNull(collectionFactory);
         Assert.notNull(contentHtmlPath, "cudl-viewer-content.html.path is required");
         Assert.notNull(rootUrl, "rootUrl is required");
@@ -281,7 +282,7 @@ public class SiteViewController {
     public void handleSitemapIndex(HttpServletResponse response)
             throws IOException, XMLStreamException {
 
-        int itemFiles = (collectionFactory.getReleasedItemIds().size() + SITEMAP_ITEMS_PER_FILE - 1)
+        int itemFiles = (collectionFactory.getSitemapItemIds().size() + SITEMAP_ITEMS_PER_FILE - 1)
             / SITEMAP_ITEMS_PER_FILE;
 
         XMLStreamWriter xml = startSitemap(response, "sitemapindex");
@@ -300,7 +301,7 @@ public class SiteViewController {
         for (String path : SITEMAP_STATIC_PATHS) {
             writeSitemapEntry(xml, "url", absoluteUrl(path));
         }
-        for (String collectionId : collectionFactory.getReleasedCollectionIds()) {
+        for (String collectionId : collectionFactory.getSitemapCollectionIds()) {
             writeSitemapEntry(xml, "url", absoluteUrl("/collections/{id}", collectionId));
         }
         endSitemap(xml);
@@ -311,7 +312,7 @@ public class SiteViewController {
                                    HttpServletResponse response)
             throws IOException, XMLStreamException {
 
-        List<String> itemIds = collectionFactory.getReleasedItemIds();
+        List<String> itemIds = collectionFactory.getSitemapItemIds();
         long from = (fileNumber - 1L) * SITEMAP_ITEMS_PER_FILE;
         if (fileNumber < 1 || from >= itemIds.size()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);

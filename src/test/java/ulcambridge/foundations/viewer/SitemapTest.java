@@ -1,5 +1,6 @@
 package ulcambridge.foundations.viewer;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -22,7 +23,16 @@ public class SitemapTest {
     private static final URI ROOT_URL = URI.create("https://cudl.example.com/");
 
     @TempDir
-    Path jsonDir;
+    Path releaseDir;
+
+    private Path jsonDir;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        jsonDir = Files.createDirectory(releaseDir.resolve("json"));
+        Files.createDirectory(releaseDir.resolve("collections"));
+        Files.createFile(releaseDir.resolve("collections").resolve("test-collection.collection.json"));
+    }
 
     private SiteViewController controller(CollectionsDao dao) {
         return new SiteViewController(new CollectionFactory(dao, "true", jsonDir, ""), "./html", null, ROOT_URL);

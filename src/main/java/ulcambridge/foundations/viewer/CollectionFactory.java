@@ -30,9 +30,10 @@ public class CollectionFactory {
     private final Path unreleasedItemJSONDirectory;
     // Read on request threads by getCollectionFromId, republished by init().
     private volatile Set<String> jsonFiles;
-    private volatile Set<String> releasedJsonFiles;
-    private List<String> releasedItemIds = Collections.emptyList();
-    private List<String> releasedCollectionIds = Collections.emptyList();
+    private volatile Set<String> jsonDirFiles;
+    private final Path collectionsDirPath;
+    private volatile List<String> sitemapItemIds = Collections.emptyList();
+    private volatile List<String> sitemapCollectionIds = Collections.emptyList();
 
     @Autowired
     public CollectionFactory(CollectionsDao dao,
@@ -43,6 +44,8 @@ public class CollectionFactory {
         Assert.notNull(jsonDirPath, "itemJSONDirectory should not be null");
         this.cachingEnabled = cachingEnabled;
         this.jsonDirPath = jsonDirPath;
+        // The releases root holds json/ and collections/ side by side.
+        this.collectionsDirPath = jsonDirPath.resolveSibling("collections");
 
         // Resolve the unreleased item JSON directory once at startup. Null means no
         // unreleased directory is configured or it is absent. Not gated on
@@ -79,16 +82,16 @@ public class CollectionFactory {
         List<Collection> newRootCollections = new ArrayList<>();
         Set<String> newAllItemIds = new HashSet<>();
 
-        List<String> newReleasedCollectionIds = new ArrayList<>();
+        List<String> newSitemapCollectionIds = new ArrayList<>();
 
         Set<String> newJsonFiles = jsonFiles;
-        Set<String> newReleasedJsonFiles = releasedJsonFiles;
+        Set<String> newJsonDirFiles = jsonDirFiles;
         if (newJsonFiles == null || resetJSONFiles) {
-            newReleasedJsonFiles = listJsonFilenames(jsonDirPath);
-            newJsonFiles = getJSONFiles(newReleasedJsonFiles);
+            newJsonDirFiles = listJsonFilenames(jsonDirPath);
+            newJsonFiles = getJSONFiles(newJsonDirFiles);
         }
         final Set<String> jsonFilesSnapshot = newJsonFiles;
-        final Set<String> releasedJsonFilesSnapshot = newReleasedJsonFiles;
+        final Set<String> jsonDirFilesSnapshot = newJsonDirFiles;
 
         List<String> collectionIds = collectionsDao.getCollectionIds();
         for (String collectionId : collectionIds) {
@@ -98,16 +101,15 @@ public class CollectionFactory {
 
             newCollections.put(collectionId, collection);
             newAllItemIds.addAll(collection.getItemIds());
-            if (!collectionsDao.isInUnreleasedDirectory(collectionId)) {
-                newReleasedCollectionIds.add(collectionId);
+            if (Files.isRegularFile(collectionsDirPath.resolve(collectionId + ".collection.json"))) {
+                newSitemapCollectionIds.add(collectionId);
             }
         }
-        Collections.sort(newReleasedCollectionIds);
+        Collections.sort(newSitemapCollectionIds);
 
-        // Released means the JSON is in the main directory rather than the unreleased
-        // one. Sorted so each sitemap chunk keeps the same items between refreshes.
-        List<String> newReleasedItemIds = newAllItemIds.stream()
-            .filter(itemid -> releasedJsonFilesSnapshot.contains(itemid + ".json"))
+        // Sorted so the sitemap files list items in a stable order.
+        List<String> newSitemapItemIds = newAllItemIds.stream()
+            .filter(itemid -> jsonDirFilesSnapshot.contains(itemid + ".json"))
             .sorted()
             .collect(Collectors.toUnmodifiableList());
 
@@ -126,12 +128,12 @@ public class CollectionFactory {
 
         // Atomically publish the new snapshots.
         jsonFiles = newJsonFiles;
-        releasedJsonFiles = newReleasedJsonFiles;
+        jsonDirFiles = newJsonDirFiles;
         collections = newCollections;
         rootCollections = newRootCollections;
         allItemIds = Collections.unmodifiableSet(newAllItemIds);
-        releasedItemIds = newReleasedItemIds;
-        releasedCollectionIds = Collections.unmodifiableList(newReleasedCollectionIds);
+        sitemapItemIds = newSitemapItemIds;
+        sitemapCollectionIds = Collections.unmodifiableList(newSitemapCollectionIds);
 
     }
 
@@ -232,12 +234,12 @@ public class CollectionFactory {
         return allItemIds;
     }
 
-    public List<String> getReleasedItemIds() {
-        return releasedItemIds;
+    public List<String> getSitemapItemIds() {
+        return sitemapItemIds;
     }
 
-    public List<String> getReleasedCollectionIds() {
-        return releasedCollectionIds;
+    public List<String> getSitemapCollectionIds() {
+        return sitemapCollectionIds;
     }
 
     /**
