@@ -9,6 +9,7 @@ import org.springframework.web.servlet.ModelAndView;
 
 import ulcambridge.foundations.viewer.dao.MockCollectionsDao;
 
+import java.net.URI;
 import java.nio.file.Path;
 
 import static org.junit.Assert.assertTrue;
@@ -20,7 +21,8 @@ public class SiteViewControllerTest {
         CollectionFactory collectionFactory = new CollectionFactory(
             new MockCollectionsDao(), "true", Path.of("cudl-data/"), "");
 
-        return new SiteViewController(collectionFactory, "./html", null);
+        return new SiteViewController(collectionFactory, "./html", null,
+            URI.create("https://cudl.example.com/"));
     }
 
     @Test

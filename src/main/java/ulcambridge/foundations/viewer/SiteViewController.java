@@ -2,6 +2,7 @@ package ulcambridge.foundations.viewer;
 
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.ModelAndView;
+import org.springframework.web.util.UriComponentsBuilder;
 import ulcambridge.foundations.viewer.utils.RefreshCache;
 import ulcambridge.foundations.viewer.model.Collection;
 import ulcambridge.foundations.viewer.model.Properties;
@@ -19,9 +21,13 @@ import ulcambridge.foundations.viewer.utils.MiradorUtils;
 import javax.servlet.RequestDispatcher;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.net.URI;
 import java.nio.file.Paths;
 import java.text.DecimalFormat;
 import java.time.Instant;
@@ -30,7 +36,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
-import java.util.Set;
 
 @Controller
 public class SiteViewController {
@@ -42,17 +47,31 @@ public class SiteViewController {
     private static final ModelAndView FOUR_OH_FOUR_MAV = new ModelAndView("jsp/errors/404");
     private final String contentHtmlUrl;
     private final RefreshCache cacheRefresher;
+    private final URI rootURL;
+
+    private static final String SITEMAP_NS = "http://www.sitemaps.org/schemas/sitemap/0.9";
+    // Well under the protocol's 50,000 URL / 50MB per-file limits.
+    static final int SITEMAP_ITEMS_PER_FILE = 10_000;
+    private static final List<String> SITEMAP_STATIC_PATHS = List.of(
+        "/", "/about/", "/about-dl-platform", "/news/", "/help/", "/terms/", "/contributors/",
+        "/collections/");
+    // Prefix matches, so /search also covers /search/JSON, /search/JSONAdvanced etc.
+    private static final List<String> ROBOTS_DISALLOWED_PATHS = List.of(
+        "/search", "/embed/", "/mirador/");
 
     @Autowired
     public SiteViewController(CollectionFactory collectionFactory,
                               @Value("${cudl-viewer-content.html.path}") String contentHtmlPath,
-                              RefreshCache cacheRefresher) {
+                              RefreshCache cacheRefresher,
+                              @Qualifier("rootUrl") URI rootUrl) {
         Assert.notNull(collectionFactory);
         Assert.notNull(contentHtmlPath, "cudl-viewer-content.html.path is required");
+        Assert.notNull(rootUrl, "rootUrl is required");
 
         this.collectionFactory = collectionFactory;
         this.contentHtmlUrl = Paths.get(contentHtmlPath).toUri().toString();
         this.cacheRefresher = cacheRefresher;
+        this.rootURL = rootUrl;
     }
 
     // on path /
@@ -242,48 +261,106 @@ public class SiteViewController {
 
     // on path /robots.txt
     @RequestMapping(value = "/robots.txt")
-    public ModelAndView handleRobots(HttpServletRequest request, HttpServletResponse response)
+    public ModelAndView handleRobots(HttpServletResponse response)
             throws IOException {
-
-        String baseURL = String.format("%s://%s:%d/", request.getScheme(), request.getServerName(), request.getServerPort());
 
         response.setContentType("text/plain");
         PrintWriter out = response.getWriter();
-        out.println(Properties.getString("robots.useragent"));
-        out.println(Properties.getString("robots.disallow"));
-        out.println("Sitemap: " + baseURL + "sitemap.xml");
+        out.println("User-agent: *");
+        for (String path : ROBOTS_DISALLOWED_PATHS) {
+            out.println("Disallow: " + path);
+        }
+        out.println();
+        out.println("Sitemap: " + absoluteUrl("/sitemap.xml"));
         out.close();
         return null;
     }
 
     // on path /sitemap.xml
     @RequestMapping(value = "/sitemap.xml")
-    public ModelAndView handleSiteMap(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
+    public void handleSitemapIndex(HttpServletResponse response)
+            throws IOException, XMLStreamException {
 
-        response.setContentType("application/xml");
-        PrintWriter out = response.getWriter();
-        out.println("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-        out.println("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" ");
-        out.println("xmlns:image=\"http://www.google.com/schemas/sitemap-image/1.1\" ");
-        out.println("xmlns:video=\"http://www.google.com/schemas/sitemap-video/1.1\"> ");
+        int itemFiles = (collectionFactory.getSitemapItemIds().size() + SITEMAP_ITEMS_PER_FILE - 1)
+            / SITEMAP_ITEMS_PER_FILE;
 
-        Set<String> ids = collectionFactory.getAllItemIds();
-
-        for (String itemId : ids) {
-
-            String itemBaseURL = String.format("%s://%s:%d/view/", request.getScheme(), request.getServerName(), request.getServerPort());
-
-            out.println("<url><loc>");
-            out.print(itemBaseURL + itemId);
-            out.println("</loc>");
-            out.println("</url>");
-
+        XMLStreamWriter xml = startSitemap(response, "sitemapindex");
+        writeSitemapEntry(xml, "sitemap", absoluteUrl("/sitemap-pages.xml"));
+        for (int i = 1; i <= itemFiles; i++) {
+            writeSitemapEntry(xml, "sitemap", absoluteUrl("/sitemap-items-" + i + ".xml"));
         }
-        out.println("</urlset>");
+        endSitemap(xml);
+    }
 
-        out.flush();
-        out.close();
-        return null;
+    @RequestMapping(value = "/sitemap-pages.xml")
+    public void handleSitemapPages(HttpServletResponse response)
+            throws IOException, XMLStreamException {
+
+        XMLStreamWriter xml = startSitemap(response, "urlset");
+        for (String path : SITEMAP_STATIC_PATHS) {
+            writeSitemapEntry(xml, "url", absoluteUrl(path));
+        }
+        for (String collectionId : collectionFactory.getSitemapCollectionIds()) {
+            writeSitemapEntry(xml, "url", absoluteUrl("/collections/{id}", collectionId));
+        }
+        endSitemap(xml);
+    }
+
+    @RequestMapping(value = "/sitemap-items-{fileNumber}.xml")
+    public void handleSitemapItems(@PathVariable("fileNumber") int fileNumber,
+                                   HttpServletResponse response)
+            throws IOException, XMLStreamException {
+
+        List<String> itemIds = collectionFactory.getSitemapItemIds();
+        long from = (fileNumber - 1L) * SITEMAP_ITEMS_PER_FILE;
+        if (fileNumber < 1 || from >= itemIds.size()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        int to = (int) Math.min(from + SITEMAP_ITEMS_PER_FILE, itemIds.size());
+
+        XMLStreamWriter xml = startSitemap(response, "urlset");
+        for (String itemId : itemIds.subList((int) from, to)) {
+            writeSitemapEntry(xml, "url", absoluteUrl("/view/{id}", itemId));
+        }
+        endSitemap(xml);
+    }
+
+    private String absoluteUrl(String path, Object... uriVariables) {
+        return UriComponentsBuilder.fromUri(rootURL)
+            .path(path)
+            .build()
+            .expand(uriVariables)
+            .encode()
+            .toUriString();
+    }
+
+    private XMLStreamWriter startSitemap(HttpServletResponse response, String rootElement)
+            throws IOException, XMLStreamException {
+
+        response.setContentType("application/xml;charset=UTF-8");
+        XMLStreamWriter xml = XMLOutputFactory.newInstance()
+            .createXMLStreamWriter(response.getOutputStream(), "UTF-8");
+        xml.writeStartDocument("UTF-8", "1.0");
+        xml.writeStartElement(rootElement);
+        xml.writeDefaultNamespace(SITEMAP_NS);
+        return xml;
+    }
+
+    private void writeSitemapEntry(XMLStreamWriter xml, String element, String loc)
+            throws XMLStreamException {
+
+        xml.writeStartElement(element);
+        xml.writeStartElement("loc");
+        xml.writeCharacters(loc);
+        xml.writeEndElement();
+        xml.writeEndElement();
+    }
+
+    private void endSitemap(XMLStreamWriter xml) throws XMLStreamException {
+        xml.writeEndElement();
+        xml.writeEndDocument();
+        xml.flush();
+        xml.close();
     }
 }
