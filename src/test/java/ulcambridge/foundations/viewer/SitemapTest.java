@@ -58,12 +58,24 @@ public class SitemapTest {
     }
 
     @Test
-    public void robotsPointsAtSitemapUnderRootUrl() throws IOException {
+    public void robotsDisallowsSearchAndAssetsAndPointsAtSitemap() throws IOException {
         MockHttpServletResponse response = new MockHttpServletResponse();
         controller(new MockCollectionsDao()).handleRobots(response);
 
-        assertThat(response.getContentAsString())
-            .contains("Sitemap: https://cudl.example.com/sitemap.xml");
+        assertThat(response.getContentAsString()).isEqualTo(String.join("\n",
+            "User-agent: *",
+            "Disallow: /search",
+            "Disallow: /ui/",
+            "Disallow: /img/",
+            "Disallow: /images/",
+            "Disallow: /themeui/",
+            "Disallow: /mirador-ui/",
+            "Disallow: /document-views/",
+            "Disallow: /models/",
+            "Disallow: /embed/",
+            "",
+            "Sitemap: https://cudl.example.com/sitemap.xml",
+            ""));
     }
 
     @Test

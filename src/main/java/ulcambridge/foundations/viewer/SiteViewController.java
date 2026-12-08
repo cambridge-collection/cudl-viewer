@@ -54,6 +54,10 @@ public class SiteViewController {
     private static final List<String> SITEMAP_STATIC_PATHS = List.of(
         "/", "/about/", "/about-dl-platform", "/news/", "/help/", "/terms/", "/contributors/",
         "/collections/");
+    // Prefix matches, so /search also covers /search/JSON, /search/JSONAdvanced etc.
+    private static final List<String> ROBOTS_DISALLOWED_PATHS = List.of(
+        "/search", "/ui/", "/img/", "/images/", "/themeui/", "/mirador-ui/", "/document-views/",
+        "/models/", "/embed/");
 
     @Autowired
     public SiteViewController(CollectionFactory collectionFactory,
@@ -262,8 +266,11 @@ public class SiteViewController {
 
         response.setContentType("text/plain");
         PrintWriter out = response.getWriter();
-        out.println(Properties.getString("robots.useragent"));
-        out.println(Properties.getString("robots.disallow"));
+        out.println("User-agent: *");
+        for (String path : ROBOTS_DISALLOWED_PATHS) {
+            out.println("Disallow: " + path);
+        }
+        out.println();
         out.println("Sitemap: " + absoluteUrl("/sitemap.xml"));
         out.close();
         return null;
